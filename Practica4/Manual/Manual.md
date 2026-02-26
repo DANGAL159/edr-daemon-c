@@ -24,6 +24,42 @@
 ## Resumen Ejecutivo
 El presente informe técnico documenta el proceso de alteración del código fuente del kernel de Linux. La práctica se centra en la intervención de la llamada al sistema (syscall) `sys_getpid()`, incorporando un contador global persistente en el espacio de kernel para registrar su frecuencia de invocación. Adicionalmente, se diseña e implementa una nueva syscall personalizada (`sys_getpid_count`) capaz de extraer dicho contador hacia el espacio de usuario. El documento evidencia la correcta compilación, instalación y verificación del kernel modificado, respaldado por herramientas de diagnóstico como `dmesg` y `strace`.
 
+## Introducción
+
+La modificación del kernel de Linux representa una de las prácticas más formativas para comprender la arquitectura interna de los sistemas operativos modernos. Este manual técnico documenta una intervención controlada en el espacio de kernel, diseñada con fines académicos y de experimentación en entornos virtualizados.
+
+### Contexto Técnico
+El kernel de Linux actúa como intermediario entre el hardware y las aplicaciones en espacio de usuario. Las llamadas al sistema (syscalls) constituyen la puerta de entrada oficial para que los procesos soliciten servicios privilegiados. Comprender su funcionamiento, registro y extensión es fundamental para desarrolladores de sistemas, ingenieros de seguridad y profesionales de la infraestructura crítica.
+
+### Propósito Educativo
+Esta práctica tiene como finalidad:
+- Familiarizar al estudiante con el flujo de compilación del kernel de Linux.
+- Ilustrar el mecanismo de registro y enlace de nuevas syscalls.
+- Demostrar técnicas de instrumentación del kernel para observabilidad y debugging.
+- Promover buenas prácticas en la modificación de código de sistema.
+
+### Alcance y Limitaciones
+**Incluye:**
+- Modificación de `sys_getpid()` para registro de invocaciones.
+- Implementación de una syscall personalizada `sys_getpid_count()`.
+- Compilación e instalación en entorno virtualizado Debian 13.
+- Validación mediante herramientas de diagnóstico (`dmesg`, `strace`).
+
+**No incluye:**
+- Pruebas en entornos de producción.
+- Modificaciones que comprometan la estabilidad o seguridad del sistema.
+- Soporte para múltiples arquitecturas más allá de x86_64.
+
+### Advertencias de Seguridad
+> **Importante:** La modificación del kernel conlleva riesgos significativos. Este procedimiento debe ejecutarse exclusivamente en máquinas virtuales o entornos de prueba aislados. Nunca aplique estos cambios en sistemas de producción sin validación exhaustiva, pruebas de regresión y respaldo completo del sistema.
+
+### Estructura del Documento
+1. **Objetivos:** Metas generales y específicas de la práctica.
+2. **Aspectos Técnicos:** Herramientas, versiones y dependencias requeridas.
+3. **Desarrollo:** Paso a paso de la preparación, modificación y compilación.
+4. **Pruebas y Evidencias:** Validación funcional y análisis de rendimiento.
+5. **Conclusiones:** Hallazgos, aprendizajes y recomendaciones finales.
+
 ## Descripción del Proyecto
 Las llamadas al sistema representan la interfaz fundamental entre los procesos en espacio de usuario y los servicios del sistema operativo. Alterar este mecanismo permite observar en tiempo real cómo el kernel gestiona la información y atiende las peticiones. En este proyecto, se modifica `sys_getpid()` para incrementar un registro global y emitir un mensaje mediante `printk()`. A través de la recompilación del núcleo y su ejecución en una máquina virtual, se busca analizar el impacto de estas inyecciones de código en el rendimiento y comportamiento general del sistema.
 
