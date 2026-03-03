@@ -266,6 +266,13 @@ Se editó el archivo `kernel/sys.c`, agregando en la parte superior las dependen
 
 Al final del archivo, se implementó la lógica principal con soporte para arreglos y validación de seguridad:
 
+**Métodos de la API del Kernel Utilizados:**
+Para extraer la información solicitada desde el espacio de kernel, la syscall hace uso de las siguientes funciones y macros internas de Linux:
+* `find_task_by_vpid()`: Permite localizar el descriptor del proceso (`task_struct`) a partir de su identificador numérico (PID). Se envuelve en `rcu_read_lock()` para garantizar que la estructura no sea destruida por otro hilo mientras se lee.
+* `get_task_comm()`: Extrae de forma segura el nombre del ejecutable asociado al proceso y lo almacena en nuestro arreglo de caracteres.
+* `ktime_get_ns()`: Obtiene el tiempo actual del sistema en nanosegundos. Al restarle `task->start_time`, se obtiene el tiempo de ejecución absoluto, el cual se divide entre un millón para retornarlo en milisegundos.
+* `get_task_mm()` y `get_mm_rss()`: Obtienen el descriptor de memoria (`mm_struct`) del proceso y calculan el "Resident Set Size" (RSS) en páginas de memoria. Se multiplica por `PAGE_SIZE` y se divide entre 1024 para entregar el valor legible en Kilobytes.
+
 ```c
 SYSCALL_DEFINE3(get_process_info, pid_t __user *, pids, int, num_pids, struct process_info __user *, info_array)
 {
@@ -520,6 +527,27 @@ sudo dmesg | grep "sys_get_process_info" | tail -n 5
 ```
 
 ![alt text](/Practica5/Manual/images/evidencias/logs.png)
+
+
+## Problemas Encontrados y Soluciones Adoptadas
+
+Durante la fase de desarrollo e implementación de la llamada al sistema, se presentaron los siguientes retos técnicos que fueron resueltos exitosamente:
+
+**1. Error de compilación por tipos de datos desconocidos:**
+* **Problema:** Al compilar el kernel, el proceso falló con el error fatal `unknown type name 'pid_t'` dentro del archivo `process_info.h`.
+* **Causa:** El compilador no reconocía el tipo de dato `pid_t` porque nuestra cabecera personalizada no estaba enlazada con las definiciones estándar del núcleo.
+* **Solución:** Se incluyó explícitamente la directiva `#include <linux/types.h>` al inicio de `process_info.h` para proveer la definición del tipo al compilador.
+
+**2. Error de "Function not implemented" (ENOSYS) en espacio de usuario:**
+* **Problema:** Al ejecutar el primer prototipo de `test_info.c`, el programa retornaba un error indicando que la función no estaba implementada, a pesar de que el kernel había compilado "sin errores".
+* **Causa:** Debido a la naturaleza incremental de la herramienta `make`, esta no detectó las modificaciones realizadas en `kernel/sys.c` ni en la tabla de syscalls, empaquetando un núcleo sin la nueva función inyectada.
+* **Solución:** Se forzó la actualización de las marcas de tiempo de los archivos modificados utilizando el comando `touch kernel/sys.c include/linux/syscalls.h`. Posteriormente, se recompiló y se verificó la correcta inyección leyendo el mapa de símbolos del núcleo mediante `grep get_process_info System.map` antes de proceder con la instalación y el reinicio.
+
+**3. Variables huérfanas generando advertencias:**
+* **Problema:** El compilador generó un `warning` indicando `unused variable 'runtime_jiffies'`.
+* **Causa:** En las versiones iniciales del código se planificó usar *jiffies* para calcular el tiempo, pero la implementación final se optimizó usando `ktime_get_ns()`, dejando la variable sin uso.
+* **Solución:** Se limpió el código eliminando la declaración sobrante para mantener una compilación estricta y limpia, una buena práctica en la programación del kernel.
+
 
 ## Análisis y Conclusiones
 
