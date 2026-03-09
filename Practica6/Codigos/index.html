@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Kernel Monitor Dashboard</title>
+    <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+
+<body class="bg-gray-900 text-white font-sans p-6">
+
+    <h1 class="text-3xl font-bold mb-8 text-center text-blue-400">Linux Kernel Real-Time Monitor</h1>
+
+    <div class="mb-8 flex justify-center">
+        <input type="number" id="pidInput" placeholder="Ingrese PID a consultar..."
+            class="px-4 py-2 rounded-l text-black outline-none w-64">
+        <button onclick="buscarPID()" class="bg-blue-600 px-4 py-2 rounded-r hover:bg-blue-500 font-bold">Buscar
+            Proceso</button>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+
+        <div class="bg-gray-800 p-4 rounded-lg shadow-lg">
+            <h2 class="text-xl font-semibold mb-4 text-center">Desglose de Memoria</h2>
+            <canvas id="memPieChart"></canvas>
+        </div>
+
+        <div class="bg-gray-800 p-4 rounded-lg shadow-lg">
+            <h2 class="text-xl font-semibold mb-4 text-center">Tasa Fallos de Página</h2>
+            <canvas id="faultsBarChart"></canvas>
+            <div class="bg-gray-800 p-4 rounded-lg shadow-lg">
+                <h2 class="text-xl font-semibold mb-4 text-center">Tasa Fallos de Página</h2>
+                <canvas id="faultsBarChart"></canvas>
+
+                <div class="flex justify-around mt-4 text-sm font-bold border-t border-gray-700 pt-4">
+                    <div class="text-center">
+                        <p class="text-blue-400">Menores</p>
+                        <span id="valMenores" class="text-xl">0</span>
+                    </div>
+                    <div class="text-center">
+                        <p class="text-purple-400">Mayores</p>
+                        <span id="valMayores" class="text-xl">0</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="bg-gray-800 p-4 rounded-lg shadow-lg">
+            <h2 class="text-xl font-semibold mb-4 text-center">Páginas de Memoria</h2>
+            <canvas id="pagesChart"></canvas>
+        </div>
+
+        <div class="bg-gray-800 p-4 rounded-lg shadow-lg md:col-span-2 lg:col-span-3">
+            <h2 class="text-xl font-semibold mb-4 text-center">Evolución de RAM y Swap</h2>
+            <div style="height: 300px;"><canvas id="historyLineChart"></canvas></div>
+        </div>
+
+        <div class="bg-gray-800 p-4 rounded-lg shadow-lg md:col-span-2 lg:col-span-3">
+            <h2 class="text-xl font-semibold mb-4 text-center text-red-400">Top 5 Procesos (Consumo RAM)</h2>
+            <table class="w-full text-left">
+                <thead>
+                    <tr class="border-b border-gray-700 text-gray-400">
+                        <th class="py-2">PID</th>
+                        <th class="py-2">Nombre</th>
+                        <th class="py-2">Uso RAM (%)</th>
+                    </tr>
+                </thead>
+                <tbody id="topProcessesTable">
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        // ¡IMPORTANTE! Cambia esto por la IP de tu Máquina Virtual
+        const BACKEND_URL = "http://192.168.116.134:5000";
+
+        // Configuración de Gráficas
+        const ctxPie = document.getElementById('memPieChart').getContext('2d');
+        const memPieChart = new Chart(ctxPie, { type: 'pie', data: { labels: ['Usada', 'Libre', 'Caché'], datasets: [{ data: [0, 0, 0], backgroundColor: ['#EF4444', '#10B981', '#F59E0B'] }] } });
+
+        const ctxFaults = document.getElementById('faultsBarChart').getContext('2d');
+        const faultsBarChart = new Chart(ctxFaults, { type: 'bar', data: { labels: ['Menores', 'Mayores'], datasets: [{ label: 'Fallos', data: [0, 0], backgroundColor: ['#3B82F6', '#8B5CF6'] }] } });
+
+        const ctxPages = document.getElementById('pagesChart').getContext('2d');
+        const pagesChart = new Chart(ctxPages, { type: 'doughnut', data: { labels: ['Activas', 'Inactivas'], datasets: [{ data: [0, 0], backgroundColor: ['#06B6D4', '#6B7280'] }] } });
+
+        const ctxLine = document.getElementById('historyLineChart').getContext('2d');
+        const historyLineChart = new Chart(ctxLine, {
+            type: 'line', data: {
+                labels: [], datasets: [
+                    { label: 'Memoria Usada (KB)', data: [], borderColor: '#EF4444', tension: 0.1 },
+                    { label: 'Swap Usada (KB)', data: [], borderColor: '#F59E0B', tension: 0.1 }
+                ]
+            }, options: { maintainAspectRatio: false }
+        });
+
+        // Función Principal de Monitoreo
+        async function fetchMetrics() {
+            try {
+                const res = await fetch(`${BACKEND_URL}/metrics`);
+                const data = await res.json();
+
+                // Actualizar Pie
+                memPieChart.data.datasets[0].data = [data.memoria_usada, data.memoria_libre, data.memoria_cache];
+                memPieChart.update();
+
+                // Actualizar Barras
+                faultsBarChart.data.datasets[0].data = [data.fallos_menores, data.fallos_mayores];
+                faultsBarChart.update();
+
+                // Actualizar Valores Numéricos
+                document.getElementById('valMenores').innerText = data.fallos_menores.toLocaleString();
+                document.getElementById('valMayores').innerText = data.fallos_mayores.toLocaleString();
+
+                // Actualizar Doughnut
+                pagesChart.data.datasets[0].data = [data.paginas_activas, data.paginas_inactivas];
+                pagesChart.update();
+
+                // Actualizar Linea Histórica (Máximo 10 puntos)
+                const timeNow = new Date().toLocaleTimeString();
+                if (historyLineChart.data.labels.length > 10) {
+                    historyLineChart.data.labels.shift();
+                    historyLineChart.data.datasets[0].data.shift();
+                    historyLineChart.data.datasets[1].data.shift();
+                }
+                historyLineChart.data.labels.push(timeNow);
+                historyLineChart.data.datasets[0].data.push(data.memoria_usada);
+                historyLineChart.data.datasets[1].data.push(data.swap_usada);
+                historyLineChart.update();
+
+                // Actualizar Tabla de Procesos
+                const tbody = document.getElementById('topProcessesTable');
+                tbody.innerHTML = '';
+                data.procesos_top.forEach(p => {
+                    tbody.innerHTML += `<tr class="border-b border-gray-800">
+                        <td class="py-2 text-blue-300 font-mono">${p.pid}</td>
+                        <td class="py-2">${p.nombre}</td>
+                        <td class="py-2 font-bold">${p.memoria}%</td>
+                    </tr>`;
+                });
+
+            } catch (e) {
+                console.error("Error conectando al backend", e);
+            }
+        }
+
+        // Consultar PID Específico
+        async function buscarPID() {
+            const pid = document.getElementById('pidInput').value;
+            if (!pid) return;
+            try {
+                const res = await fetch(`${BACKEND_URL}/pid/${pid}`);
+                const data = await res.json();
+                if (data.error) alert(data.error);
+                else alert(`Datos del Proceso:\nNombre: ${data.nombre}\nEstado: ${data.estado}\nMemoria: ${data.memoria} KB\nPrioridad: ${data.prioridad}`);
+            } catch (e) {
+                alert("Error de conexión con el backend");
+            }
+        }
+
+        // Iniciar ciclo de monitoreo (cada 2 segundos)
+        setInterval(fetchMetrics, 2000);
+        fetchMetrics();
+    </script>
+</body>
+
+</html>
