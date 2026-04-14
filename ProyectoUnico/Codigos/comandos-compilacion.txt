@@ -1,0 +1,2 @@
+gcc edr_daemon.c -o edr_daemon -lpthread
+gcc edr_backend.c -o edr_backend -lpam
