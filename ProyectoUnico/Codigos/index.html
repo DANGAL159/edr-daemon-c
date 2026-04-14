@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EDR KERNEL SYS-MONITOR // CYBER_DEFENSE</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        /* TEMA CYBERPUNK VERDE */
+        @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap');
+        
+        body { 
+            background-color: #050505; 
+            color: #4ade80; 
+            font-family: 'Share Tech Mono', monospace; 
+            background-image: linear-gradient(rgba(34, 197, 94, 0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(34, 197, 94, 0.03) 1px, transparent 1px);
+            background-size: 20px 20px;
+        }
+        
+        .cyber-panel {
+            background-color: rgba(9, 9, 11, 0.85);
+            border: 1px solid #166534;
+            box-shadow: 0 0 10px rgba(22, 101, 52, 0.3);
+            backdrop-filter: blur(4px);
+        }
+
+        .cyber-glow-text { text-shadow: 0 0 8px rgba(74, 222, 128, 0.6); }
+        .cyber-glow-border { box-shadow: 0 0 8px rgba(34, 197, 94, 0.5); }
+        
+        .hidden { display: none; }
+        
+        /* Alertas Neón */
+        .alert-HIGH { border-left: 4px solid #ef4444; color: #fca5a5; background: rgba(239, 68, 68, 0.1); }
+        .alert-MEDIUM { border-left: 4px solid #f97316; color: #fdba74; background: rgba(249, 115, 22, 0.1); }
+        .alert-LOW { border-left: 4px solid #3b82f6; color: #93c5fd; background: rgba(59, 130, 246, 0.1); }
+        
+        /* Estados Neón */
+        .status-sospechoso { color: #ef4444; text-shadow: 0 0 8px rgba(239,68,68,0.8); }
+        .status-modificado { color: #f97316; text-shadow: 0 0 8px rgba(249,115,22,0.8); }
+        .status-limpio { color: #4ade80; }
+
+        /* Scrollbar Cyberpunk */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #050505; border-left: 1px solid #166534; }
+        ::-webkit-scrollbar-thumb { background: #22c55e; }
+        ::-webkit-scrollbar-thumb:hover { background: #4ade80; }
+    </style>
+</head>
+<body class="min-h-screen relative">
+
+    <div id="loginScreen" class="flex h-screen items-center justify-center relative z-10">
+        <div class="cyber-panel p-8 rounded-sm w-96 text-center">
+            <h2 class="text-3xl font-bold mb-6 text-green-400 cyber-glow-text">SYS_AUTH_REQ</h2>
+            <p class="text-xs text-green-600 mb-6 border-b border-green-900 pb-2">ESTABLECIENDO CONEXIÓN CON KERNEL RING-0</p>
+            <div class="mb-4 text-left">
+                <label class="block text-xs mb-2 text-green-500">>_ USER_ID</label>
+                <input type="text" id="username" class="w-full p-2 bg-black border border-green-700 text-green-400 focus:outline-none focus:border-green-400 focus:shadow-[0_0_8px_rgba(34,197,94,0.5)] transition-all">
+            </div>
+            <div class="mb-8 text-left">
+                <label class="block text-xs mb-2 text-green-500">>_ PASSKEY</label>
+                <input type="password" id="password" class="w-full p-2 bg-black border border-green-700 text-green-400 focus:outline-none focus:border-green-400 focus:shadow-[0_0_8px_rgba(34,197,94,0.5)] transition-all" onkeydown="if(event.key === 'Enter') doLogin()">
+            </div>
+            <button onclick="doLogin()" class="w-full bg-green-900/50 hover:bg-green-700 border border-green-500 text-green-300 font-bold py-2 px-4 transition-all hover:shadow-[0_0_15px_rgba(34,197,94,0.6)]">INICIAR ENLACE</button>
+            <p id="loginError" class="text-red-500 text-sm mt-4 hidden cyber-glow-text">ACCESO DENEGADO</p>
+        </div>
+    </div>
+
+    <div id="dashboardScreen" class="hidden p-6 max-w-[1400px] mx-auto relative z-10">
+        
+        <div class="flex flex-col md:flex-row justify-between items-center mb-6 border-b border-green-800 pb-4">
+            <div>
+                <h1 class="text-3xl font-bold text-green-400 cyber-glow-text tracking-wider">EDR // NÚCLEO TERMINAL</h1>
+                <p class="text-xs text-green-600">Sistema Activo - Monitoreo Nivel 0</p>
+            </div>
+            <div class="flex items-center gap-4 mt-4 md:mt-0">
+                <span id="userBadge" class="px-3 py-1 bg-black border border-green-500 text-green-400 text-sm"></span>
+                <button onclick="logout()" class="text-xs bg-red-900/50 hover:bg-red-800 border border-red-500 text-red-400 px-4 py-1 transition-colors">TERMINAR SESIÓN</button>
+            </div>
+        </div>
+
+        <div id="adminControls" class="hidden cyber-panel p-4 mb-6 flex flex-wrap gap-4 items-center">
+            <div class="flex-1 flex gap-2">
+                <span class="text-green-600 flex items-center mr-2">>_ PID_SCAN</span>
+                <input type="number" id="pidInput" placeholder="ID Proceso" class="p-1 bg-black border border-green-700 w-32 text-green-400 text-sm focus:outline-none focus:border-green-400">
+                <button onclick="consultarPID()" class="bg-blue-900/40 hover:bg-blue-800 border border-blue-500 text-blue-400 px-3 py-1 text-sm transition-colors">[EJECUTAR]</button>
+            </div>
+            <div class="flex gap-2 border-l border-green-800 pl-4 items-center">
+                <span class="text-green-600 text-sm mr-2">SYS_SCAN_ENGINE:</span>
+                <button id="btnScanPlay" onclick="toggleScan(1)" class="bg-green-900/80 border border-green-400 text-green-300 px-3 py-1 text-sm shadow-[0_0_8px_rgba(34,197,94,0.5)]">[ONLINE]</button>
+                <button id="btnScanPause" onclick="toggleScan(0)" class="bg-black border border-green-800 text-green-700 px-3 py-1 text-sm hover:border-green-600 transition-colors">[OFFLINE]</button>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
+            
+            <div class="lg:col-span-2 space-y-6">
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div class="cyber-panel p-4 flex flex-col items-center">
+                        <h3 class="text-xs text-green-500 mb-2 border-b border-green-800 w-full text-center pb-1">MEMORIA FÍSICA</h3>
+                        <div class="w-full max-w-[180px]"><canvas id="ramChart"></canvas></div>
+                    </div>
+                    <div class="cyber-panel p-4 flex flex-col items-center">
+                        <h3 class="text-xs text-green-500 mb-2 border-b border-green-800 w-full text-center pb-1">PAGINACIÓN VIRTUAL</h3>
+                        <div class="w-full max-w-[180px]"><canvas id="pagesChart"></canvas></div>
+                    </div>
+                    <div class="cyber-panel p-4 flex flex-col justify-center">
+                        <h3 class="text-xs text-green-500 mb-4 border-b border-green-800 w-full text-center pb-1">KERNEL PAGE FAULTS</h3>
+                        <div class="flex justify-around text-center mt-2">
+                            <div>
+                                <p class="text-[10px] text-green-600">MENORES (RAM)</p>
+                                <p id="minorFaults" class="text-xl text-green-400">0</p>
+                            </div>
+                            <div class="border-l border-green-800 pl-4">
+                                <p class="text-[10px] text-red-500">MAYORES (SWAP)</p>
+                                <p id="majorFaults" class="text-xl text-red-400 cyber-glow-text">0</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="cyber-panel p-4">
+                    <h3 class="text-xs text-green-400 mb-3 border-b border-green-800 pb-2">>_ TOP_PROCESSES_MEM_USAGE</h3>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-xs text-left">
+                            <thead class="text-green-600 border-b border-green-900"><tr><th class="py-2 px-2">PID</th><th class="py-2 px-2">BINARIO</th><th class="py-2 px-2">USO RAM</th></tr></thead>
+                            <tbody id="topProcessesTable" class="divide-y divide-green-900/30"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div class="space-y-6">
+                <div class="cyber-panel p-4 flex flex-col h-[300px]">
+                    <h3 class="text-xs text-red-400 mb-3 border-b border-red-900 pb-2 cyber-glow-text">>_ KERNEL_QUARANTINE_CELLS</h3>
+                    <div class="flex-1 overflow-y-auto">
+                        <table class="w-full text-[11px] text-left">
+                            <thead class="text-red-700"><tr><th>OBJETO</th><th>ACCIÓN</th></tr></thead>
+                            <tbody id="quarantineTable" class="divide-y divide-red-900/30">
+                                <tr><td colspan="2" class="text-center py-4 text-green-800">Celdas Vacías</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                
+                <div class="cyber-panel p-4 flex flex-col h-[300px]">
+                    <h3 class="text-xs text-yellow-500 mb-3 border-b border-yellow-900 pb-2 flex justify-between">
+                        <span>>_ SECURITY_LOGS</span>
+                        <span class="text-[10px] bg-yellow-900/30 text-yellow-400 px-1 border border-yellow-700 animate-pulse">RECIBIENDO...</span>
+                    </h3>
+                    <div id="alertsContainer" class="flex-1 overflow-y-auto space-y-2 text-[10px] pr-2"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="cyber-panel p-4">
+            <h3 class="text-xs text-blue-400 mb-3 border-b border-blue-900 pb-2">>_ VFS_MONITOR_DIR_SCAN</h3>
+            <div class="overflow-x-auto max-h-64 overflow-y-auto">
+                <table class="w-full text-xs text-left relative">
+                    <thead class="text-blue-600 bg-black/80 sticky top-0 border-b border-blue-900"><tr><th class="py-2 px-2">ANÁLISIS</th><th class="py-2 px-2">ARCHIVO</th><th class="py-2 px-2">HASH (SHA-256)</th></tr></thead>
+                    <tbody id="filesTable" class="divide-y divide-blue-900/20"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div id="pidCardModal" class="hidden fixed inset-0 bg-black/80 flex items-center justify-center z-50 backdrop-blur-sm">
+        <div class="cyber-panel p-6 w-96 max-w-full relative shadow-[0_0_15px_rgba(34,197,94,0.3)] border-green-500">
+            <button onclick="closePidCard()" class="absolute top-2 right-4 text-green-700 hover:text-green-400 font-bold text-xl">[X]</button>
+            <h3 class="text-lg text-green-400 mb-4 border-b border-green-800 pb-2 tracking-widest cyber-glow-text">SYS_PROCESS_INFO</h3>
+            <div id="pidCardContent" class="space-y-3 text-sm text-green-500 font-mono"></div>
+        </div>
+    </div>
+
+    <div id="actionModal" class="hidden fixed inset-0 bg-black/80 flex items-center justify-center z-50 backdrop-blur-sm">
+        <div id="actionModalBox" class="cyber-panel p-6 w-[450px] max-w-full relative transition-all">
+            <h3 id="actionModalTitle" class="text-lg mb-4 border-b pb-2 tracking-widest cyber-glow-text"></h3>
+            <div id="actionModalContent" class="text-sm font-mono mb-6 leading-relaxed"></div>
+            <div id="actionModalButtons" class="flex justify-end gap-4 mt-6 border-t border-gray-800 pt-4"></div>
+        </div>
+    </div>
+
+    <script>
+        // ⚠️ RECUERDA CAMBIAR ESTO POR LA IP DE TU MÁQUINA DEBIAN
+        const API_URL = "http://192.168.116.134:5000"; 
+        
+        let currentUserRole = null;
+        let updateInterval;
+
+        Chart.defaults.color = '#166534';
+        Chart.defaults.font.family = "'Share Tech Mono', monospace";
+
+        const ramCtx = document.getElementById('ramChart').getContext('2d');
+        const ramChart = new Chart(ramCtx, { 
+            type: 'doughnut', 
+            data: { labels: ['Usada', 'Libre', 'Swap'], datasets: [{ data: [0,0,0], backgroundColor: ['#ef4444', '#22c55e', '#f59e0b'], borderColor: '#000', borderWidth: 2 }] },
+            options: { cutout: '60%', plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, color: '#4ade80' } } } }
+        });
+
+        const pagesCtx = document.getElementById('pagesChart').getContext('2d');
+        const pagesChart = new Chart(pagesCtx, { 
+            type: 'doughnut', 
+            data: { labels: ['Activas', 'Inactivas'], datasets: [{ data: [0,0], backgroundColor: ['#3b82f6', '#1e3a8a'], borderColor: '#000', borderWidth: 2 }] },
+            options: { cutout: '60%', plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, color: '#60a5fa' } } } }
+        });
+
+        // --- SISTEMA DE MODALES CYBERPUNK ---
+
+        // Modal para pedir Autorización (Retorna una Promesa)
+        function showCyberConfirm(title, message, isCritical = false) {
+            return new Promise((resolve) => {
+                const modal = document.getElementById('actionModal');
+                const box = document.getElementById('actionModalBox');
+                const titleEl = document.getElementById('actionModalTitle');
+                const contentEl = document.getElementById('actionModalContent');
+                const buttonsEl = document.getElementById('actionModalButtons');
+                
+                // Color temático (Naranja para aislar, Verde para restaurar)
+                const color = isCritical ? 'orange' : 'emerald';
+
+                box.className = `cyber-panel p-6 w-[450px] max-w-full relative border-${color}-600 shadow-[0_0_15px_rgba(var(--tw-colors-${color}-500),0.3)]`;
+                titleEl.className = `text-lg text-${color}-400 mb-4 border-b border-${color}-800 pb-2 tracking-widest cyber-glow-text`;
+                titleEl.innerText = title;
+                contentEl.innerHTML = `<p class="text-${color}-300">${message}</p>`;
+                
+                buttonsEl.innerHTML = `
+                    <button id="btnCancel" class="bg-black border border-${color}-800 text-${color}-700 hover:text-${color}-400 px-4 py-2 text-xs transition-colors">[CANCELAR_OPERACIÓN]</button>
+                    <button id="btnConfirm" class="bg-${color}-900/50 border border-${color}-500 text-${color}-300 hover:bg-${color}-700 px-4 py-2 text-xs transition-colors shadow-[0_0_8px_rgba(var(--tw-colors-${color}-500),0.5)]">[AUTORIZAR_EJECUCIÓN]</button>
+                `;
+                
+                modal.classList.remove('hidden');
+                
+                document.getElementById('btnConfirm').onclick = () => { modal.classList.add('hidden'); resolve(true); };
+                document.getElementById('btnCancel').onclick = () => { modal.classList.add('hidden'); resolve(false); };
+            });
+        }
+
+        // Modal para mostrar resultados o errores
+        function showCyberAlert(title, message, isError = false) {
+            const modal = document.getElementById('actionModal');
+            const box = document.getElementById('actionModalBox');
+            const titleEl = document.getElementById('actionModalTitle');
+            const contentEl = document.getElementById('actionModalContent');
+            const buttonsEl = document.getElementById('actionModalButtons');
+            
+            const color = isError ? 'red' : 'blue';
+
+            box.className = `cyber-panel p-6 w-[450px] max-w-full relative border-${color}-600 shadow-[0_0_15px_rgba(var(--tw-colors-${color}-500),0.3)]`;
+            titleEl.className = `text-lg text-${color}-400 mb-4 border-b border-${color}-800 pb-2 tracking-widest cyber-glow-text`;
+            titleEl.innerText = title;
+            contentEl.innerHTML = `<p class="text-${color}-300">${message}</p>`;
+            
+            buttonsEl.innerHTML = `<button id="btnOk" class="bg-black border border-${color}-500 text-${color}-400 hover:bg-${color}-900/50 px-4 py-2 text-xs transition-colors shadow-[0_0_8px_rgba(var(--tw-colors-${color}-500),0.5)]">[ENTENDIDO]</button>`;
+            
+            modal.classList.remove('hidden');
+            document.getElementById('btnOk').onclick = () => modal.classList.add('hidden');
+        }
+
+        // --- LÓGICA PRINCIPAL ---
+
+        async function doLogin() {
+            const u = document.getElementById('username').value;
+            const p = document.getElementById('password').value;
+            try {
+                const res = await fetch(`${API_URL}/login?user=${u}&pass=${p}`);
+                const data = await res.json();
+                if(data.success) {
+                    currentUserRole = data.role;
+                    document.getElementById('loginScreen').classList.add('hidden');
+                    document.getElementById('dashboardScreen').classList.remove('hidden');
+                    document.getElementById('userBadge').innerText = `ID: ${u} [${data.role.toUpperCase()}]`;
+                    if(data.role === 'admin') {
+                        document.getElementById('adminControls').classList.remove('hidden');
+                        document.getElementById('adminControls').classList.add('flex');
+                    }
+                    startMonitoring();
+                } else { document.getElementById('loginError').innerText = data.error; document.getElementById('loginError').classList.remove('hidden'); }
+            } catch (e) { document.getElementById('loginError').innerText = "ERROR_CONEXIÓN_API"; document.getElementById('loginError').classList.remove('hidden'); }
+        }
+
+        function logout() { location.reload(); }
+
+        async function toggleScan(state) {
+            await fetch(`${API_URL}/toggle?state=${state}`);
+            const btnPlay = document.getElementById('btnScanPlay'); const btnPause = document.getElementById('btnScanPause');
+            if (state === 1) { 
+                btnPlay.className = "bg-green-900/80 border border-green-400 text-green-300 px-3 py-1 text-sm shadow-[0_0_8px_rgba(34,197,94,0.5)]"; 
+                btnPause.className = "bg-black border border-green-800 text-green-700 px-3 py-1 text-sm hover:border-green-600 transition-colors"; 
+            } else { 
+                btnPause.className = "bg-yellow-900/80 border border-yellow-400 text-yellow-300 px-3 py-1 text-sm shadow-[0_0_8px_rgba(234,179,8,0.5)]"; 
+                btnPlay.className = "bg-black border border-green-800 text-green-700 px-3 py-1 text-sm hover:border-green-600 transition-colors"; 
+            }
+        }
+
+        async function restoreFile(ruta) {
+            const filename = ruta.split('/').pop();
+            
+            // Usamos el nuevo modal de confirmación
+            const confirmed = await showCyberConfirm(">_ ADVERTENCIA DE SEGURIDAD", `Se solicita liberar el objeto del Aislamiento de Kernel.<br><br><span class="text-emerald-500 font-bold">OBJETO:</span> ${filename}<br><span class="text-emerald-500 font-bold">ACCIÓN:</span> VFS_RESTORE_ACCESS<br><br>¿Confirma la autorización?`, false);
+            
+            if(!confirmed) return;
+            
+            try {
+                const res = await fetch(`${API_URL}/restore?file=${filename}`);
+                const data = await res.json();
+                if(data.success) showCyberAlert(">_ KERNEL_ACK", data.msg, false); 
+                else showCyberAlert(">_ KERNEL_ERR", data.error, true);
+                fetchMetrics(); 
+            } catch (e) { showCyberAlert("FATAL_ERR", "Pérdida de enlace con el anillo del Kernel.", true); }
+        }
+
+        async function sendToQuarantine(filename) {
+            // Usamos el nuevo modal crítico (Naranja)
+            const confirmed = await showCyberConfirm(">_ PROTOCOLO DE CONTENCIÓN", `Se ha solicitado aislar el archivo en la zona de cuarentena del Kernel.<br><br><span class="text-orange-500 font-bold">OBJETO:</span> ${filename}<br><span class="text-orange-500 font-bold">SYS_CALL:</span> 468 (Aislamiento Proactivo)<br><br>¿Autoriza el bloqueo inmediato?`, true);
+            
+            if(!confirmed) return;
+
+            try {
+                const res = await fetch(`${API_URL}/send_quarantine?file=${filename}`);
+                const data = await res.json();
+                if(data.success) showCyberAlert(">_ KERNEL_ACK", data.msg, false); 
+                else showCyberAlert(">_ KERNEL_ERR", data.error, true);
+                fetchMetrics(); 
+            } catch (e) { showCyberAlert("FATAL_ERR", "Pérdida de enlace con el anillo del Kernel.", true); }
+        }
+
+        async function fetchMetrics() {
+            try {
+                const res = await fetch(`${API_URL}/metrics`); const data = await res.json();
+                if(data.mem_usada) { 
+                    ramChart.data.datasets[0].data = [data.mem_usada, data.mem_libre, data.swap_usada]; ramChart.update(); 
+                    pagesChart.data.datasets[0].data = [data.paginas_activas || 0, data.paginas_inactivas || 0]; pagesChart.update(); 
+                    document.getElementById('minorFaults').innerText = data.fallos_menores || 0;
+                    document.getElementById('majorFaults').innerText = data.fallos_mayores || 0;
+                }
+                
+                if(data.procesos_top) { 
+                    document.getElementById('topProcessesTable').innerHTML = data.procesos_top.map(p => {
+                        let colorClass = p.memoria > 15 ? 'text-red-400 cyber-glow-text' : 'text-green-500';
+                        return `<tr><td class="py-1 px-2 text-green-700">[${p.pid}]</td><td class="px-2 text-slate-300">${p.nombre}</td><td class="px-2 font-bold ${colorClass}">${p.memoria}%</td></tr>`;
+                    }).join(''); 
+                }
+
+                const resAlerts = await fetch(`${API_URL}/alerts`); const alertData = await resAlerts.json();
+                if(alertData.alertas) { 
+                    document.getElementById('alertsContainer').innerHTML = alertData.alertas.reverse().map(a => { 
+                        let cls = a.includes("[HIGH]") ? "alert-HIGH" : (a.includes("[MEDIUM]") ? "alert-MEDIUM" : "alert-LOW"); 
+                        return `<div class="p-1 mb-1 border-b border-zinc-800 ${cls}">${a}</div>`; 
+                    }).join(''); 
+                }
+
+                const resQuar = await fetch(`${API_URL}/quarantine`); const quarData = await resQuar.json();
+                let currentQuarantine = quarData.cuarentena || []; 
+                const quarTbody = document.getElementById('quarantineTable');
+                if(currentQuarantine.length > 0) {
+                    quarTbody.innerHTML = currentQuarantine.map(q => {
+                        const restoreBtn = (currentUserRole === 'admin') 
+                            ? `<button onclick="restoreFile('${q.ruta}')" class="bg-black border border-red-500 text-red-400 hover:bg-red-900/50 px-2 py-0.5 text-[10px] transition-colors">[LIBERAR]</button>` 
+                            : `<span class="text-green-900 text-[10px]">DENEGADO</span>`;
+                        return `<tr class="border-b border-red-900/30 hover:bg-red-900/10"><td class="py-1 text-red-300 truncate max-w-[150px]" title="${q.ruta}">${q.ruta.split('/').pop()}</td><td class="py-1">${restoreBtn}</td></tr>`;
+                    }).join('');
+                } else { quarTbody.innerHTML = `<tr><td colspan="2" class="text-center py-4 text-red-900/50">Celdas Vacías</td></tr>`; }
+
+                const resFiles = await fetch(`${API_URL}/files`); const fileData = await resFiles.json();
+                if(fileData.archivos) { 
+                    document.getElementById('filesTable').innerHTML = fileData.archivos.map(f => { 
+                        let statusCls = "status-limpio"; 
+                        let statusTxt = `[OK_LOW]`; 
+                        let realSeverity = f.severidad || "LOW"; 
+                        
+                        if(f.estado === "sospechoso") { 
+                            statusTxt = `[THREAT_${realSeverity}]`; 
+                            if(realSeverity === "HIGH") statusCls = "status-sospechoso"; 
+                            else if(realSeverity === "MEDIUM") statusCls = "status-modificado"; 
+                            else statusCls = "text-blue-400"; 
+                        } 
+                        else if(f.estado === "modificado") { 
+                            statusCls = "status-modificado"; 
+                            statusTxt = `[MOD_${realSeverity}]`; 
+                        } 
+                        
+                        const estaEnCuarentena = currentQuarantine.some(q => q.ruta.includes(f.nombre));
+
+                        const quarantineBtn = (currentUserRole === 'admin')
+                            ? (estaEnCuarentena 
+                                ? `<span class="text-red-500 text-[10px] border border-red-500 px-1 cyber-glow-text">AISLADO</span>`
+                                : `<button onclick="sendToQuarantine('${f.nombre}')" class="bg-black hover:bg-orange-900/50 border border-orange-500 text-orange-400 px-1 py-0.5 text-[10px] transition-colors">[AISLAR]</button>`)
+                            : ``;
+
+                        return `
+                            <tr class="border-b border-blue-900/20 hover:bg-blue-900/10 transition-colors">
+                                <td class="py-2 px-2"><span class="${statusCls}">${statusTxt}</span></td>
+                                <td class="py-2 px-2 text-blue-200 flex items-center justify-between">${f.nombre} ${quarantineBtn}</td>
+                                <td class="py-2 px-2 text-[10px] text-blue-800">${f.hash.substring(0, 32)}...</td>
+                            </tr>`;
+                    }).join(''); 
+                }
+
+            } catch (e) { console.error("Sys_Sync_Error"); }
+        }
+
+        async function consultarPID() {
+            const pid = document.getElementById('pidInput').value; if(!pid) return;
+            const cardContent = document.getElementById('pidCardContent');
+            const modal = document.getElementById('pidCardModal');
+            try { 
+                cardContent.innerHTML = `<p class="text-yellow-600 animate-pulse">ESTABLECIENDO CONEXION CON SYS_464...</p>`;
+                modal.classList.remove('hidden');
+                
+                const res = await fetch(`${API_URL}/pid/${pid}`); const data = await res.json(); 
+                if(data.error) cardContent.innerHTML = `<p class="text-red-500 cyber-glow-text">ERR_KERNEL: ${data.error}</p>`;
+                else {
+                    cardContent.innerHTML = `
+                        <div class="grid grid-cols-2 gap-y-3 gap-x-2">
+                            <span class="text-green-700 border-b border-green-900/50">PID_OBJETIVO:</span> <span class="text-green-300 border-b border-green-900/50">${pid}</span>
+                            <span class="text-green-700 border-b border-green-900/50">BINARIO_EXEC:</span> <span class="text-green-300 border-b border-green-900/50">${data.nombre || 'DESC'}</span>
+                            <span class="text-green-700 border-b border-green-900/50">ESTADO_ACTUAL:</span> <span class="text-green-300 border-b border-green-900/50">${data.estado || 'DESC'}</span>
+                            <span class="text-green-700 border-b border-green-900/50">RAM_ASIGNADA:</span> <span class="text-green-300 border-b border-green-900/50">${data.memoria || 0} KB</span>
+                            <span class="text-green-700 border-b border-green-900/50">TIEMPO_CPU:</span> <span class="text-green-300 border-b border-green-900/50">${data.tiempo || 0} ms</span>
+                            <span class="text-green-700 border-b border-green-900/50">NIVEL_PRIORIDAD:</span> <span class="text-green-300 border-b border-green-900/50">${data.prioridad || 0}</span>
+                        </div>`;
+                }
+            } catch (e) { cardContent.innerHTML = `<p class="text-red-500 cyber-glow-text">FATAL_ERR: CONEXION_RECHAZADA</p>`; }
+        }
+
+        function closePidCard() { document.getElementById('pidCardModal').classList.add('hidden'); }
+        function startMonitoring() { fetchMetrics(); updateInterval = setInterval(fetchMetrics, 3000); }
+    </script>
+</body>
+</html>
